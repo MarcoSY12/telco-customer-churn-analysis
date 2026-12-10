@@ -1,4 +1,6 @@
 import re
+
+import numpy as np
 import pandas as pd
 
 ADDON_COLUMNS = [
@@ -19,9 +21,9 @@ def to_snake_case(name: str) -> str:
 
 
 def assign_tenure_group(tenure_series: pd.Series) -> pd.Series:
-    bins = [-1, 12, 24, 48, 72]
+    bins = [0, 12, 24, 48, 72]
     labels = ["0-12m", "13-24m", "25-48m", "49-72m"]
-    return pd.cut(tenure_series, bins=bins, labels=labels).astype(str)
+    return pd.cut(tenure_series, bins=bins, labels=labels, include_lowest=True)
 
 
 def clean_telco_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
@@ -29,22 +31,25 @@ def clean_telco_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
     df = df_raw.copy()
     df.columns = [to_snake_case(col) for col in df.columns]
 
-    str_cols = df.select_dtypes(include="object").columns
+    str_cols = df.select_dtypes(include=["object", "string"]).columns
     for col in str_cols:
         df[col] = df[col].str.strip()
 
-    # Drop exact duplicate account records if any exist while preserving unique customer_ids
-    df = df.drop_duplicates(subset=["customer_id"]).reset_index(drop=True)
+    if (df["customer_id"].fillna("") == "").any() or not df["customer_id"].is_unique:
+        raise ValueError("Customer IDs must be present and unique.")
 
-    # New signups (tenure == 0) have blank strings in total_charges prior to first invoice
-    df["total_charges"] = pd.to_numeric(df["total_charges"], errors="coerce")
-    df.loc[df["tenure"] == 0, "total_charges"] = df.loc[
-        df["tenure"] == 0, "total_charges"
-    ].fillna(0.0)
+    # The IBM sample uses whitespace for cumulative charges at zero tenure.
+    # An input reader may already have parsed a blank as a missing value.
+    charge = df["total_charges"].astype("string")
+    blank = charge.isna() | charge.eq("").fillna(False)
+    zero_tenure_blank = blank & df["tenure"].eq(0)
+    df["total_charges"] = pd.to_numeric(charge.mask(zero_tenure_blank, "0"), errors="raise").astype(float)
 
     df["tenure_group"] = assign_tenure_group(df["tenure"])
     df["num_addon_services"] = (df[ADDON_COLUMNS] == "Yes").sum(axis=1)
-    df["churn_flag"] = (df["churn"] == "Yes").astype(int)
+    if not df["churn"].isin(["Yes", "No"]).all():
+        raise ValueError("Churn values must be Yes or No.")
+    df["churn_flag"] = df["churn"].map({"No": 0, "Yes": 1})
 
     ordered_cols = [
         "customer_id",
@@ -72,4 +77,14 @@ def clean_telco_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
         "churn",
         "churn_flag",
     ]
-    return df[ordered_cols]
+    cleaned = df[ordered_cols]
+    if cleaned.isna().any().any() or cleaned[str_cols].eq("").any().any():
+        raise ValueError("Missing values or tenure outside the sample's 0–72 month range.")
+    charges = cleaned[["monthly_charges", "total_charges"]]
+    if (
+        not np.isfinite(charges).all().all()
+        or (charges["monthly_charges"] <= 0).any()
+        or (charges["total_charges"] < 0).any()
+    ):
+        raise ValueError("Monthly charges must be positive and total charges nonnegative.")
+    return cleaned

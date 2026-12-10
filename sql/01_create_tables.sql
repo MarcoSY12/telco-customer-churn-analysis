@@ -1,8 +1,6 @@
 -- PostgreSQL schema for cleaned telco customer churn dataset
 -- Source file: data/processed/telco_churn_cleaned.csv
 
-DROP TABLE IF EXISTS customer_churn;
-
 CREATE TABLE customer_churn (
     customer_id         VARCHAR(16) PRIMARY KEY,
     gender              VARCHAR(10) NOT NULL,

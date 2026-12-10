@@ -1,8 +1,9 @@
-pandas>=2.1.0
-numpy>=1.26.0
-matplotlib>=3.8.0
-seaborn>=0.13.0
-scipy>=1.11.0
-scikit-learn>=1.4.0
-jupyter>=1.0.0
-ipykernel>=6.29.0
+# Direct dependencies used in the audit with Python 3.12.7.
+pandas==2.3.3
+numpy==2.3.5
+matplotlib==3.10.7
+seaborn==0.13.2
+scipy==1.18.0
+scikit-learn==1.9.0
+jupyterlab==4.6.2
+ipykernel==7.1.0

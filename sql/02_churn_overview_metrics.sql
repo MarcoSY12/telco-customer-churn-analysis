@@ -1,17 +1,17 @@
--- Baseline churn KPIs and monthly recurring revenue (MRR) exposure
+-- Baseline churn KPIs and recorded monthly charges as an MRR proxy
 
--- 1. Overall customer count, churn rate, and lost MRR
+-- 1. Overall count, churn label rate, and charge exposure in the sample
 SELECT
     COUNT(*) AS total_customers,
     SUM(churn_flag) AS churned_customers,
     ROUND(100.0 * AVG(churn_flag), 2) AS churn_rate_pct,
-    ROUND(SUM(monthly_charges), 2) AS total_mrr,
-    ROUND(SUM(CASE WHEN churn_flag = 1 THEN monthly_charges ELSE 0 END), 2) AS lost_mrr,
+    ROUND(SUM(monthly_charges), 2) AS total_monthly_charges,
+    ROUND(SUM(CASE WHEN churn_flag = 1 THEN monthly_charges ELSE 0 END), 2) AS churned_monthly_charges,
     ROUND(
         100.0 * SUM(CASE WHEN churn_flag = 1 THEN monthly_charges ELSE 0 END)
         / NULLIF(SUM(monthly_charges), 0),
         2
-    ) AS lost_mrr_share_pct
+    ) AS churned_monthly_charge_share_pct
 FROM customer_churn;
 
 

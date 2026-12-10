@@ -7,10 +7,10 @@ SELECT
     SUM(churn_flag) AS churned_customers,
     ROUND(100.0 * AVG(churn_flag), 2) AS churn_rate_pct,
     ROUND(
-        100.0 * SUM(churn_flag) / SUM(SUM(churn_flag)) OVER (),
+        100.0 * SUM(churn_flag) / NULLIF(SUM(SUM(churn_flag)) OVER (), 0),
         2
     ) AS share_of_all_churn_pct,
-    ROUND(SUM(CASE WHEN churn_flag = 1 THEN monthly_charges ELSE 0 END), 2) AS churned_mrr
+    ROUND(SUM(CASE WHEN churn_flag = 1 THEN monthly_charges ELSE 0 END), 2) AS churned_monthly_charges
 FROM customer_churn
 GROUP BY contract
 ORDER BY churn_rate_pct DESC;

@@ -1,111 +1,71 @@
 # Telco Customer Churn Analysis & Prediction
 
-## Overview
+This portfolio project uses Python, PostgreSQL and three classifiers to study churn in the IBM Telco Customer Churn sample. It measures churn associations, compares model rankings and simulates a retention campaign under explicit assumptions.
 
-This project analyzes customer subscription attrition using the **IBM Telco Customer Churn** dataset through Python, PostgreSQL, statistical hypothesis testing, and supervised machine learning. Beyond descriptive churn reporting, the analysis quantifies Monthly Recurring Revenue (MRR) exposed to attrition and tunes classification thresholds around retention campaign unit economics.
+## Data and observed findings
 
-## Dataset
+The analysis uses IBM’s fictional snapshot of **7,043 customer accounts**, including **1,869 churned accounts (26.54%)**. The bundled raw CSV matches [IBM’s published file](https://github.com/IBM/telco-customer-churn-on-icp4d/blob/master/data/Telco-Customer-Churn.csv) exactly. See [data/README.md](data/README.md) for the checksum, license and data dictionary.
 
-- **Source:** IBM Sample Data Sets — Telco Customer Churn (`WA_Fn-UseC_-Telco-Customer-Churn.csv`), publicly available via [IBM Developer](https://github.com/IBM/telco-customer-churn-on-icp4d) and [Kaggle](https://www.kaggle.com/datasets/blastchar/telco-customer-churn).
-- **Scope:** **7,043** residential telecom customer accounts across **21** attributes covering demographics, subscribed phone/internet services, contract commitments, billing methods, and churn status.
+- Churned accounts represent **$139,130.85** of **$456,116.60** in recorded monthly charges (**30.50%**). These fields provide a monthly recurring revenue (MRR) exposure proxy for the sample.
+- Churn label rates are **42.7%** for month-to-month contracts, **11.3%** for one-year contracts and **2.8%** for two-year contracts. The **47.4%** observed in the 0–12 month tenure group describes accounts in that group at the snapshot.
+- Among internet subscribers, churn is **41.8%** without Online Security and **14.6%** with it. The corresponding Tech Support rates are **41.6%** and **15.2%**. These are unadjusted associations.
+- Churned accounts have median tenure of **10 months** versus **38 months** for retained accounts. The monthly charge medians are **$79.65** and **$64.425**, respectively.
 
-## Objectives
+![Churn label rates by contract and tenure](reports/figures/02_churn_by_contract_type.png)
 
-- Audit and clean raw subscription records (resolving unparsed `TotalCharges` strings on zero-tenure accounts, standardizing schemas, and deriving cohort indicators).
-- Write PostgreSQL queries to evaluate tenure cohorts, contract commitments, and active high-value accounts at risk of cancellation.
-- Test behavioral and demographic differences formally using Chi-Square (with Cramér's V) and Mann-Whitney U tests.
-- Train and compare classification models (`HistGradientBoosting`, `Random Forest`, `Logistic Regression`) inside leak-free Scikit-Learn pipelines.
-- Explore how different probability cutoffs affect churn recall and simulated net benefit under assumed campaign costs and gains.
+The [chi-square results](reports/chi_square_results.csv) report Cramér’s V and minimum expected cell counts. The [Mann–Whitney results](reports/mann_whitney_results.csv) report rank-biserial effects and descriptive medians. Both include adjusted p-values across all 18 exploratory tests.
 
-## Tools & Technologies
+## Model and policy evaluation
 
-- Python (`Pandas`, `NumPy`, `SciPy`, `Scikit-Learn`)
-- Visualization (`Matplotlib`, `Seaborn`)
-- PostgreSQL
-- Jupyter Notebook
+The original stratified 80/20 split is retained for comparison. A pipeline learns scaling and encoding inside each of the five development folds. We compare three fixed configurations by **mean development ROC-AUC**, then select the cutoff for the winning model using only out-of-fold scores from the 5,634 development accounts.
 
-## Project Structure
+| Model | Development ROC-AUC mean ± SD | Development average precision |
+| --- | ---: | ---: |
+| HistGradientBoosting | 0.8461 ± 0.0114 | 0.6610 |
+| Logistic Regression | 0.8459 ± 0.0124 | 0.6611 |
+| Random Forest | 0.8444 ± 0.0108 | 0.6570 |
 
-```text
-telco-customer-churn-analysis/
-│
-├── data/
-│   ├── raw/
-│   │   └── WA_Fn-UseC_-Telco-Customer-Churn.csv
-│   ├── processed/
-│   │   └── telco_churn_cleaned.csv
-│   └── README.md
-│
-├── notebooks/
-│   ├── 01_data_understanding.ipynb
-│   ├── 02_data_cleaning.ipynb
-│   ├── 03_exploratory_data_analysis.ipynb
-│   └── 04_churn_prediction_modeling.ipynb
-│
-├── sql/
-│   ├── 01_create_tables.sql
-│   ├── 02_churn_overview_metrics.sql
-│   ├── 03_contract_and_payment_analysis.sql
-│   ├── 04_cohort_tenure_analysis.sql
-│   └── 05_high_risk_customer_segments.sql
-│
-├── src/
-│   ├── __init__.py
-│   └── preprocessing.py
-│
-├── reports/
-│   ├── figures/
-│   └── model_metrics_summary.csv
-│
-├── README.md
-├── requirements.txt
-└── .gitignore
+The winning model, HistGradientBoosting, scored **0.8438 ROC-AUC** and **0.6556 average precision** on the 1,409-account holdout, which included 374 churned accounts. The no-skill average precision baseline is the holdout prevalence (**0.2654**).
+
+| Holdout policy | Accuracy | Precision | Recall | F1 | Contacts | Simulated net benefit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development-selected cutoff **0.24** | 74.10% | 50.73% | 83.42% | 0.6309 | 615 | $22,155 |
+| Default cutoff **0.50** | 80.27% | 65.89% | 53.21% | 0.5888 | 302 | $17,290 |
+| No outreach | 73.46% | 0.00% | 0.00% | 0.0000 | 0 | $0 |
+
+The simulation assumes $35 per contact and a 25% save rate among targeted true churners, with each saved customer staying eight extra months at $70/month. Simulated net benefit is expected gross retained revenue less modeled contact cost. Actual campaign revenue and profit remain unmeasured. The original workflow used this same holdout to choose both the model and the 0.23 cutoff. The corrected workflow reserves those rows for final scoring, and independent prospective validation remains open.
+
+![Training-only threshold sweep and holdout confusion matrix](reports/figures/08_confusion_matrix_threshold.png)
+
+## Run locally
+
+From the repository root, create and activate a Python 3.12 environment, then start JupyterLab. The audited direct package versions are in [requirements.txt](requirements.txt).
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m jupyterlab
 ```
 
-## Key Findings
+On macOS or Linux, activate with `source .venv/bin/activate`. Open each notebook from `notebooks/` and run all cells in a fresh kernel before moving to the next one.
 
-### 1. Revenue Exposure & Early-Lifecycle Attrition
-- Out of **7,043** customer accounts, **1,869 (26.54%)** churned, accounting for **$139.1K (30.50%)** of the $456.1K total Monthly Recurring Revenue.
-- Churned subscribers have a median tenure of **10 months** (vs. **38 months** for retained accounts) and pay a significantly higher median monthly bill (**$79.65** vs. **$64.43**, Mann-Whitney $p < 0.001$).
-- First-year accounts (`0-12m`) churn at **47.4%**, falling to **20.4%** in `25-48m` and **9.5%** after four years (`49-72m`).
-- **Month-to-month** contracts experience **42.7%** churn, compared to **11.3%** on one-year contracts and **2.8%** on two-year plans.
+| Notebook | Output |
+| --- | --- |
+| `01_data_understanding.ipynb` | Raw schema, blank charge, and duplicate checks |
+| `02_data_cleaning.ipynb` | Cleaned CSV in `data/processed/` |
+| `03_exploratory_data_analysis.ipynb` | Descriptive figures and statistical CSVs in `reports/` |
+| `04_churn_prediction_modeling.ipynb` | Development metrics, holdout policy metrics and model figures in `reports/` |
 
-![Contract and Tenure Churn](reports/figures/02_churn_by_contract_type.png)
+For PostgreSQL, use a new local database and run these commands from the repository root. Add the connection flags needed for your PostgreSQL installation.
 
-### 2. Service Configuration & Billing Friction
-- **Fiber optic** subscribers churn at **41.9%** (vs. **19.0%** on DSL and **7.4%** on phone-only plans), driven by higher monthly pricing ($70–$105/month) combined with low adoption of support add-ons.
-- Internet customers **without Online Security or Tech Support** churn at more than double the rate of subscribers carrying those add-ons ($p < 0.001$, Cramér's $V > 0.34$).
-- Customers paying by manual **Electronic check** churn at **45.3%**, nearly triple the rate of automatic credit card (**15.2%**) and automatic bank transfer (**16.7%**) billing.
-- Gender ($p = 0.487$) and basic phone line status ($p = 0.339$) show no statistically significant relationship with churn.
+```sh
+createdb telco_churn_audit
+psql -d telco_churn_audit -v ON_ERROR_STOP=1 -f sql/01_create_tables.sql
+psql -d telco_churn_audit -v ON_ERROR_STOP=1 -c "\copy customer_churn FROM 'data/processed/telco_churn_cleaned.csv' WITH (FORMAT csv, HEADER true)"
+psql -d telco_churn_audit -v ON_ERROR_STOP=1 -f sql/02_churn_overview_metrics.sql -f sql/03_contract_and_payment_analysis.sql -f sql/04_cohort_tenure_analysis.sql -f sql/05_high_risk_customer_segments.sql
+```
 
-![Internet and Support Services](reports/figures/04_internet_and_support_services.png)
+The SQL shortlist uses a hand-built score and within-snapshot segment rates. Its predictive performance is unknown. The sample has no timestamped feature history, so model scores should be interpreted as internal performance on this snapshot.
 
-### 3. Predictive Modeling & Threshold Tuning
-
-Each model was evaluated with 5-fold stratified cross-validation on the training split (`5,634` records). The table also reports scores on the `1,409` test records. Those test records were then reused to select the model and tune its cutoff.
-
-| Model | CV ROC-AUC | Test ROC-AUC | Test PR-AUC | Accuracy (@0.50) | Precision (@0.50) | Recall (@0.50) | F1 (@0.50) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **HistGradientBoosting** | **0.8461 ± 0.0114** | **0.8438** | 0.6556 | 0.8027 | 0.6589 | 0.5321 | 0.5888 |
-| **Random Forest** | 0.8444 ± 0.0108 | 0.8435 | **0.6587** | 0.8020 | 0.6753 | 0.4893 | 0.5674 |
-| **Logistic Regression** | 0.8459 ± 0.0124 | 0.8425 | 0.6353 | **0.8034** | 0.6540 | **0.5508** | **0.5980** |
-
-- All three models perform within a tight ~0.843–0.846 ROC-AUC band, indicating that most predictive signal comes from clean monotonic relationships (`contract`, `tenure`, `internet_service`, `online_security`, `payment_method`).
-- At the default `0.50` cutoff, `HistGradientBoosting` had **53.2% churn recall**. An exploratory sweep on the same `1,409` records selected `0.23`, which reached **84% recall** (`F1 = 0.63`) and an estimated **$22.2K in simulated net benefit** under the notebook's cost and gain assumptions. Because the same records were used to choose and score the cutoff, these figures are not independently validated and do not represent realized savings.
-
-![Threshold Optimization](reports/figures/08_confusion_matrix_threshold.png)
-
-## Practical Recommendations
-
-1. **First-quarter contract upgrade offers:** Consider piloting a bill credit for month-to-month subscribers in months 2–4. Treat `0.23` as a candidate cutoff and validate it on unseen data before using it to target offers.
-2. **Include introductory Tech Support & Online Security on Fiber plans:** Bundling a 6-month trial of technical support and security add-ons into Fiber optic onboarding addresses early service friction without cutting base plan rates.
-3. **Auto-Pay migration incentive:** Offer a one-time bill credit to Electronic check users who enroll in automatic bank transfer or credit card billing.
-
-## How to Run Locally
-
-1. Clone the repository and install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. Run the notebooks sequentially inside `notebooks/` (`01` through `04`) using Jupyter Notebook, JupyterLab, or VS Code.
-3. For PostgreSQL analysis, initialize the table with `sql/01_create_tables.sql`, import `data/processed/telco_churn_cleaned.csv`, and run `sql/02` through `sql/05`.
+See the [audit report](AUDIT_REPORT.md) for the before-and-after results and [project handover](PROJECT_HANDOVER.md) for the code walkthrough, reproduction checks and exercises.

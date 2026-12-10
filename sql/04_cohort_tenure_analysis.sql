@@ -1,4 +1,4 @@
--- Lifecycle churn across customer tenure cohorts and service bundle depth
+-- Churn labels by tenure at the snapshot and service bundle depth
 
 -- 1. Early-life vs mature customer cohorts
 WITH cohort_summary AS (
@@ -13,7 +13,7 @@ WITH cohort_summary AS (
         COUNT(*) AS customers,
         SUM(churn_flag) AS churned,
         ROUND(100.0 * AVG(churn_flag), 2) AS churn_rate_pct,
-        ROUND(AVG(monthly_charges), 2) AS avg_mrr
+        ROUND(AVG(monthly_charges), 2) AS avg_monthly_charges
     FROM customer_churn
     GROUP BY tenure_group
 )
@@ -22,8 +22,8 @@ SELECT
     customers,
     churned,
     churn_rate_pct,
-    avg_mrr,
-    ROUND(100.0 * churned / SUM(churned) OVER (), 2) AS pct_of_total_churners
+    avg_monthly_charges,
+    ROUND(100.0 * churned / NULLIF(SUM(churned) OVER (), 0), 2) AS pct_of_total_churners
 FROM cohort_summary
 ORDER BY sort_order;
 
