@@ -15,7 +15,7 @@ This project analyzes customer subscription attrition using the **IBM Telco Cust
 - Write PostgreSQL queries to evaluate tenure cohorts, contract commitments, and active high-value accounts at risk of cancellation.
 - Test behavioral and demographic differences formally using Chi-Square (with Cramér's V) and Mann-Whitney U tests.
 - Train and compare classification models (`HistGradientBoosting`, `Random Forest`, `Logistic Regression`) inside leak-free Scikit-Learn pipelines.
-- Optimize the decision probability threshold based on campaign outreach cost vs. expected retained revenue rather than relying on a default `0.50` cutoff.
+- Explore how different probability cutoffs affect churn recall and simulated net benefit under assumed campaign costs and gains.
 
 ## Tools & Technologies
 
@@ -82,7 +82,7 @@ telco-customer-churn-analysis/
 
 ### 3. Predictive Modeling & Threshold Tuning
 
-Models were evaluated via 5-fold Stratified Cross-Validation on an 80/20 stratified train-test split (`5,634` train / `1,409` test):
+Each model was evaluated with 5-fold stratified cross-validation on the training split (`5,634` records). The table also reports scores on the `1,409` test records. Those test records were then reused to select the model and tune its cutoff.
 
 | Model | CV ROC-AUC | Test ROC-AUC | Test PR-AUC | Accuracy (@0.50) | Precision (@0.50) | Recall (@0.50) | F1 (@0.50) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -91,13 +91,13 @@ Models were evaluated via 5-fold Stratified Cross-Validation on an 80/20 stratif
 | **Logistic Regression** | 0.8459 ± 0.0124 | 0.8425 | 0.6353 | **0.8034** | 0.6540 | **0.5508** | **0.5980** |
 
 - All three models perform within a tight ~0.843–0.846 ROC-AUC band, indicating that most predictive signal comes from clean monotonic relationships (`contract`, `tenure`, `internet_service`, `online_security`, `payment_method`).
-- At the default `0.50` probability cutoff, `HistGradientBoosting` misses ~47% of actual churners (`Recall = 53.2%`). Evaluating campaign economics ($35 outreach/credit cost vs. $105 net expected value per saved churner) places the optimal probability threshold at **0.23**, lifting **Churn Recall to 84%** (`F1 = 0.63`) and yielding an estimated **$22.2K** net benefit on the holdout sample (**~$110.8K** scaled across the full customer base).
+- At the default `0.50` cutoff, `HistGradientBoosting` had **53.2% churn recall**. An exploratory sweep on the same `1,409` records selected `0.23`, which reached **84% recall** (`F1 = 0.63`) and an estimated **$22.2K in simulated net benefit** under the notebook's cost and gain assumptions. Because the same records were used to choose and score the cutoff, these figures are not independently validated and do not represent realized savings.
 
 ![Threshold Optimization](reports/figures/08_confusion_matrix_threshold.png)
 
 ## Practical Recommendations
 
-1. **First-quarter contract upgrade offers:** Target month-to-month subscribers scoring above the `0.23` risk cutoff during months 2–4 with a bill credit to lock into a 12-month plan before early attrition peaks.
+1. **First-quarter contract upgrade offers:** Consider piloting a bill credit for month-to-month subscribers in months 2–4. Treat `0.23` as a candidate cutoff and validate it on unseen data before using it to target offers.
 2. **Include introductory Tech Support & Online Security on Fiber plans:** Bundling a 6-month trial of technical support and security add-ons into Fiber optic onboarding addresses early service friction without cutting base plan rates.
 3. **Auto-Pay migration incentive:** Offer a one-time bill credit to Electronic check users who enroll in automatic bank transfer or credit card billing.
 
